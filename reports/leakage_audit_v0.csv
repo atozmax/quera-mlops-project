@@ -1,0 +1,15 @@
+table,column,risk_type,decision,reason
+olist_orders_dataset,order_id,entity identifier,keep as key only,Defines one row per order; must not be used as a model input.
+olist_orders_dataset,customer_id,join identifier,"use for joins only, then drop",Needed to join customer location; raw ID should not be a model input.
+olist_customers_dataset,customer_unique_id,customer identifier,exclude from v0,"Could be used for historical features later, but raw customer ID should not be a v0 input."
+olist_order_items_dataset,product_id,join identifier,"use for joins/aggregation only, then drop",Needed to join product information; raw product ID is too high-cardinality.
+olist_order_items_dataset,seller_id,join identifier,"use for joins/aggregation only, then drop",Needed to join seller location; raw seller ID is not used in v0 model inputs.
+olist_orders_dataset,order_delivered_customer_date,target leakage,target creation only,Actual delivery date is known only after delivery.
+olist_orders_dataset,order_delivered_carrier_date,future leakage,exclude from v0,Carrier handoff happens after order approval and may reveal fulfillment progress.
+olist_orders_dataset,order_status,future leakage,"filter only, not feature",Final status may reveal delivery outcome. Used only to select delivered training rows.
+olist_order_reviews_dataset,review_score,post-outcome leakage,exclude,Review score is created after purchase/delivery experience.
+olist_order_reviews_dataset,review_comment_title,post-outcome leakage / free text,exclude,Review text is post-outcome and may contain noisy or sensitive content.
+olist_order_reviews_dataset,review_comment_message,post-outcome leakage / free text,exclude,Review text is post-outcome and not available at prediction time.
+olist_order_reviews_dataset,review_creation_date,post-outcome leakage,exclude,Review date occurs after customer experience.
+olist_order_reviews_dataset,review_answer_timestamp,post-outcome leakage,exclude,Seller/platform answer timestamp is not available at prediction time.
+final.csv,all columns,prebuilt dataset / unclear lineage,exclude from ETL v0,The project should build a reproducible feature table from raw CSV tables.

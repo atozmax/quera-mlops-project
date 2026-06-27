@@ -1,0 +1,169 @@
+{
+  "dataset_version": "v0",
+  "created_at": "2026-06-27T14:54:51.628146Z",
+  "raw_schema": "raw",
+  "duplicate_checks": [
+    {
+      "table_name": "raw.olist_customers_dataset",
+      "key_column": "customer_id",
+      "row_count": 99441,
+      "unique_key_count": 99441,
+      "duplicate_key_count": 0
+    },
+    {
+      "table_name": "raw.olist_orders_dataset",
+      "key_column": "order_id",
+      "row_count": 99441,
+      "unique_key_count": 99441,
+      "duplicate_key_count": 0
+    },
+    {
+      "table_name": "raw.olist_products_dataset",
+      "key_column": "product_id",
+      "row_count": 32951,
+      "unique_key_count": 32951,
+      "duplicate_key_count": 0
+    },
+    {
+      "table_name": "raw.olist_sellers_dataset",
+      "key_column": "seller_id",
+      "row_count": 3095,
+      "unique_key_count": 3095,
+      "duplicate_key_count": 0
+    },
+    {
+      "table_name": "raw.product_category_name_translation",
+      "key_column": "product_category_name",
+      "row_count": 73,
+      "unique_key_count": 73,
+      "duplicate_key_count": 0
+    }
+  ],
+  "order_status_distribution": [
+    {
+      "order_status": "delivered",
+      "order_count": 96478,
+      "percentage": 97.02
+    },
+    {
+      "order_status": "shipped",
+      "order_count": 1107,
+      "percentage": 1.11
+    },
+    {
+      "order_status": "canceled",
+      "order_count": 625,
+      "percentage": 0.63
+    },
+    {
+      "order_status": "unavailable",
+      "order_count": 609,
+      "percentage": 0.61
+    },
+    {
+      "order_status": "invoiced",
+      "order_count": 314,
+      "percentage": 0.32
+    },
+    {
+      "order_status": "processing",
+      "order_count": 301,
+      "percentage": 0.3
+    },
+    {
+      "order_status": "created",
+      "order_count": 5,
+      "percentage": 0.01
+    },
+    {
+      "order_status": "approved",
+      "order_count": 2,
+      "percentage": 0.0
+    }
+  ],
+  "orders_missing_values": [
+    {
+      "total_orders": 99441,
+      "missing_order_id": 0,
+      "missing_customer_id": 0,
+      "missing_order_purchase_timestamp": 0,
+      "missing_order_approved_at": 160,
+      "missing_order_delivered_carrier_date": 1783,
+      "missing_order_delivered_customer_date": 2965,
+      "missing_order_estimated_delivery_date": 0
+    }
+  ],
+  "orders_date_range": [
+    {
+      "min_purchase_timestamp": "2016-09-04 21:15:19",
+      "max_purchase_timestamp": "2018-10-17 17:30:18",
+      "min_approved_at": "2016-09-15 12:16:38",
+      "max_approved_at": "2018-09-03 17:40:06",
+      "min_delivered_customer_date": "2016-10-11 13:46:32",
+      "max_delivered_customer_date": "2018-10-17 13:22:46",
+      "min_estimated_delivery_date": "2016-09-30 00:00:00",
+      "max_estimated_delivery_date": "2018-11-12 00:00:00"
+    }
+  ],
+  "training_population": [
+    {
+      "total_orders": 99441,
+      "delivered_orders": 96478,
+      "usable_training_orders": 96470,
+      "delivered_but_missing_actual_delivery": 8,
+      "delivered_but_missing_estimated_delivery": 0
+    }
+  ],
+  "target_distribution_preview": [
+    {
+      "is_late": 0,
+      "order_count": 89936,
+      "percentage": 93.23
+    },
+    {
+      "is_late": 1,
+      "order_count": 6534,
+      "percentage": 6.77
+    }
+  ],
+  "product_missingness": [
+    {
+      "total_products": 32951,
+      "missing_product_category_name": 610,
+      "missing_product_name_length": 610,
+      "missing_product_description_length": 610,
+      "missing_product_photos_qty": 610,
+      "missing_product_weight_g": 2,
+      "missing_product_length_cm": 2,
+      "missing_product_height_cm": 2,
+      "missing_product_width_cm": 2
+    }
+  ],
+  "payment_type_distribution": [
+    {
+      "payment_type": "credit_card",
+      "payment_row_count": 76795,
+      "percentage": 73.92
+    },
+    {
+      "payment_type": "boleto",
+      "payment_row_count": 19784,
+      "percentage": 19.04
+    },
+    {
+      "payment_type": "voucher",
+      "payment_row_count": 5775,
+      "percentage": 5.56
+    },
+    {
+      "payment_type": "debit_card",
+      "payment_row_count": 1529,
+      "percentage": 1.47
+    },
+    {
+      "payment_type": "not_defined",
+      "payment_row_count": 3,
+      "percentage": 0.0
+    }
+  ]
+}
