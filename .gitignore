@@ -36,3 +36,4 @@ logs/
 model_exports/
 project_credentials/
 data/processed/
+mlruns/
