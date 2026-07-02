@@ -1,0 +1,124 @@
+from __future__ import annotations
+
+import time
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException, status
+
+from . import config
+from .metrics import runtime_metrics
+from .model_loader import ModelService
+from .predictor import predict_records
+from .schemas import (
+    BatchPredictionRequest,
+    BatchPredictionResponse,
+    HealthResponse,
+    MetricsResponse,
+    ModelInfoResponse,
+    OrderFeatures,
+    PredictionResponse,
+)
+
+model_service = ModelService()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    model_service.load()
+    yield
+
+
+app = FastAPI(
+    title=config.APP_TITLE,
+    version=config.APP_VERSION,
+    description="FastAPI service for Olist late-delivery prediction. Swagger UI at /docs.",
+    lifespan=lifespan,
+)
+
+
+@app.get("/", tags=["service"])
+def root() -> dict:
+    return {
+        "message": config.APP_TITLE,
+        "docs": "/docs",
+        "health": "/health",
+        "model_info": "/model-info",
+        "predict": "/predict",
+        "metrics": "/metrics",
+    }
+
+
+@app.get("/health", response_model=HealthResponse, tags=["service"])
+def health() -> HealthResponse:
+    if model_service.state.loaded:
+        return HealthResponse(status="ok", model_loaded=True)
+    return HealthResponse(
+        status="error",
+        model_loaded=False,
+        error=model_service.state.error,
+    )
+
+
+@app.get("/model-info", response_model=ModelInfoResponse, tags=["model"])
+def model_info() -> ModelInfoResponse:
+    return ModelInfoResponse(**model_service.model_info())
+
+
+@app.get("/metrics", response_model=MetricsResponse, tags=["monitoring"])
+def metrics() -> MetricsResponse:
+    return MetricsResponse(
+        training_metrics={
+            key: float(value)
+            for key, value in model_service.state.metrics.items()
+            if isinstance(value, (int, float))
+        },
+        runtime=runtime_metrics.as_dict(),
+    )
+
+
+@app.post("/predict", response_model=PredictionResponse, tags=["prediction"])
+def predict(payload: OrderFeatures) -> PredictionResponse:
+    try:
+        model = model_service.require_model()
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Model is not loaded: {exc}",
+        ) from exc
+
+    started = time.perf_counter()
+    try:
+        result = predict_records(model, [payload])[0]
+    except HTTPException:
+        runtime_metrics.record_error()
+        raise
+    except Exception:
+        runtime_metrics.record_error()
+        raise
+    else:
+        runtime_metrics.record_prediction((time.perf_counter() - started) * 1000.0)
+        return result
+
+
+@app.post("/predict-batch", response_model=BatchPredictionResponse, tags=["prediction"])
+def predict_batch(payload: BatchPredictionRequest) -> BatchPredictionResponse:
+    try:
+        model = model_service.require_model()
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Model is not loaded: {exc}",
+        ) from exc
+
+    started = time.perf_counter()
+    try:
+        predictions = predict_records(model, payload.records)
+    except HTTPException:
+        runtime_metrics.record_error()
+        raise
+    except Exception:
+        runtime_metrics.record_error()
+        raise
+    else:
+        runtime_metrics.record_prediction((time.perf_counter() - started) * 1000.0)
+        return BatchPredictionResponse(count=len(predictions), predictions=predictions)

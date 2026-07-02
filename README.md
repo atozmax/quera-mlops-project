@@ -68,7 +68,9 @@ olist-late-delivery-mlops/
 
 ## Environment Setup
 
-Create a local .env file by copying .env.example and filling in the required values.
+**Python version:** `3.12.12` (tested with the local `quera` conda environment).
+
+Create a local `.env` file by copying `.env.example` and filling in the required values.
 
 Do not commit `.env`, passwords, raw CSV files, or exported datasets.
 
@@ -76,6 +78,12 @@ Install requirements:
 
 ```bash
 pip install -r requirements.txt
+```
+
+For the FastAPI serving app only (lighter install, also used by Docker):
+
+```bash
+pip install -r requirements-api.txt
 ```
 
 ---
@@ -132,15 +140,20 @@ Expected row count is around:
 
 ## Phase 2 — Dataset Split and Model Training
 
-Status: planned.
+Status: in progress.
 
-This phase will:
+Baseline training lives in:
 
-- create train/validation/test splits
-- use `order_purchase_timestamp` for time-based splitting
-- train at least two baseline models
-- evaluate the models using suitable metrics for imbalanced classification
-- save the selected model
+```text
+notebooks/02_00_training_baseline_model_classic_models.ipynb
+```
+
+This phase:
+
+- creates train/test splits
+- builds a reusable `ColumnTransformer` preprocessor
+- trains baseline models (Random Forest and XGBoost variants)
+- evaluates models with metrics suited to imbalanced classification
 
 Suggested metrics:
 
@@ -159,32 +172,187 @@ Accuracy alone should not be used because late orders are a minority class.
 
 ## Phase 3 — MLflow Experiment Tracking
 
-Status: planned.
+Status: in progress.
 
-This phase will:
+This phase:
 
-- log model parameters
-- log metrics
-- log artifacts
-- register the best model
-- track experiments in MLflow
+- logs model parameters, metrics, and artifacts to MLflow
+- registers selected XGBoost pipelines in the Model Registry
+- registers the fitted preprocessor as a standalone artifact
+
+### Registered preprocessor
+
+After fitting the `ColumnTransformer` on the training split, the notebook registers it to MLflow as:
+
+```text
+column_transformer_v0
+```
+
+The artifact is stored as a sklearn `Pipeline` with a single step named `preprocess`. The FastAPI service loads that step when the registered classifier is a bare estimator instead of a full sklearn pipeline.
 
 ---
 
 ## Phase 4 — API Serving
 
-Status: planned.
+Status: available.
 
-This phase will create a FastAPI service with endpoints such as:
+The FastAPI app lives under `app/` and loads models from the MLflow Model Registry on startup.
 
-```text
-/health
-/model-info
-/predict
-/metrics
+### Install API dependencies
+
+From the project root:
+
+```bash
+pip install -r requirements-api.txt
 ```
 
-The API will load the selected model and return late delivery predictions.
+### Configure environment
+
+Copy `.env.example` to `.env` and set at least:
+
+| Variable | Purpose | Example |
+|---|---|---|
+| `MLFLOW_URL` | MLflow tracking server | `http://185.50.38.163:33014` |
+| `MLFLOW_USER` | MLflow username | `your_mlflow_username` |
+| `MLFLOW_PASSWORD` | MLflow password | `your_mlflow_password` |
+| `EXPERIMENT_NAME` | Experiment used during training | `qbc12_group08_olist_late_delivery_mlops` |
+| `MLFLOW_MODEL_NAME` | Registered classifier name | `xgboost_oversample_only_v0` |
+| `MLFLOW_MODEL_VERSION` | Model version or `latest` | `latest` |
+| `MLFLOW_PREPROCESSOR_MODEL_NAME` | Registered preprocessor name | `column_transformer_v0` |
+| `PREDICTION_THRESHOLD` | Probability cutoff for class `1` | `0.5` |
+
+Optional:
+
+| Variable | Purpose |
+|---|---|
+| `MLFLOW_RUN_ID` | Load a model directly from a run instead of the registry |
+
+#### Load the preprocessor from MLflow
+
+The API reads environment variables from the project-root `.env` file via `app/config.py`.
+
+To load the separately registered preprocessor, set these MLflow variables in `.env`:
+
+```bash
+MLFLOW_URL=http://185.50.38.163:33014
+MLFLOW_USER=your_mlflow_username
+MLFLOW_PASSWORD=your_mlflow_password
+
+MLFLOW_MODEL_NAME=xgboost_oversample_only_v0
+MLFLOW_MODEL_VERSION=latest
+MLFLOW_PREPROCESSOR_MODEL_NAME=column_transformer_v0
+```
+
+What each serving variable does:
+
+- `MLFLOW_MODEL_NAME` — registered classifier to load for inference
+- `MLFLOW_MODEL_VERSION` — classifier version, or `latest`
+- `MLFLOW_PREPROCESSOR_MODEL_NAME` — registered preprocessor artifact name
+
+The preprocessor is used when the loaded classifier is a bare estimator. In that case, the app fetches the latest version of `MLFLOW_PREPROCESSOR_MODEL_NAME` from the MLflow Model Registry and uses its `preprocess` step before prediction.
+
+If your registered classifier is already a full sklearn pipeline with preprocessing inside it, the preprocessor env variable is not required for inference.
+
+### Run the API with Uvicorn
+
+From the project root:
+
+```bash
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+Useful URLs after startup:
+
+| URL | Purpose |
+|---|---|
+| `http://127.0.0.1:8000/docs` | Swagger UI (interactive FastAPI documentation) |
+| `http://127.0.0.1:8000/redoc` | ReDoc API documentation |
+| `http://127.0.0.1:8000/openapi.json` | OpenAPI schema JSON |
+| `http://127.0.0.1:8000/health` | Service health check |
+| `http://127.0.0.1:8000/model-info` | Loaded model metadata |
+
+### How model loading works
+
+On startup, `ModelService` in `app/model_loader.py`:
+
+1. Loads the registered classifier from `MLFLOW_MODEL_NAME` / `MLFLOW_MODEL_VERSION`.
+2. If the artifact is already a full sklearn `Pipeline`, it is used directly.
+3. If the artifact is a bare classifier, the service loads the latest version of `MLFLOW_PREPROCESSOR_MODEL_NAME`, extracts the `preprocess` step, and wraps both in `ServingPipeline`.
+
+That lets the API serve either:
+
+- a full end-to-end sklearn pipeline, or
+- a bare classifier plus the separately registered `column_transformer_v0` preprocessor.
+
+### API endpoints
+
+```text
+GET  /
+GET  /health
+GET  /model-info
+GET  /metrics
+POST /predict
+POST /predict-batch
+```
+
+`/predict` expects the 21 raw feature fields defined in `app/config.py`. The service applies preprocessing before inference when needed.
+
+### Example payloads
+
+Ready-to-use request bodies are in [`payloads/`](payloads/).
+
+| File | Endpoint |
+|---|---|
+| [`payloads/predict.json`](payloads/predict.json) | `POST /predict` |
+| [`payloads/predict-batch.json`](payloads/predict-batch.json) | `POST /predict-batch` |
+| [`payloads/records.json`](payloads/records.json) | Raw JSON array of sample records |
+
+Full documentation: [payloads/README.md](payloads/README.md)
+
+Quick test:
+
+```bash
+curl -X POST "http://127.0.0.1:8000/predict" \
+  -H "Content-Type: application/json" \
+  -d @payloads/predict.json
+
+curl -X POST "http://127.0.0.1:8000/predict-batch" \
+  -H "Content-Type: application/json" \
+  -d @payloads/predict-batch.json
+```
+
+You can also try the same payloads from Swagger UI at `http://127.0.0.1:8000/docs`.
+
+### Run with Docker
+
+The container uses **Python 3.12.12** and installs only `requirements-api.txt`.
+
+1. Ensure `.env` is configured (MLflow credentials, model names, preprocessor name).
+2. Build and start:
+
+```bash
+docker compose up --build
+```
+
+Or with plain Docker:
+
+```bash
+docker build -t olist-late-delivery-api:latest .
+docker run --rm -p 8000:8000 --env-file .env olist-late-delivery-api:latest
+```
+
+After startup:
+
+| URL | Purpose |
+|---|---|
+| `http://127.0.0.1:8000/docs` | Swagger UI |
+| `http://127.0.0.1:8000/health` | Health check |
+
+Stop the stack:
+
+```bash
+docker compose down
+```
 
 ---
 

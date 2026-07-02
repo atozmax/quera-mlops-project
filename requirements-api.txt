@@ -1,0 +1,15 @@
+# Python 3.12.12 — minimal deps for FastAPI serving (Docker / production)
+# Pinned to versions from the local conda environment.
+
+python-dotenv==1.0.1
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+pydantic==2.10.3
+pandas==2.3.3
+numpy==1.26.4
+scikit-learn==1.8.0
+mlflow==2.20.3
+xgboost==3.3.0
+imbalanced-learn==0.14.1
+joblib==1.5.3
+requests==2.32.3
