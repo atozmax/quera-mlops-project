@@ -1,17 +1,18 @@
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
 
 class OrderFeatures(BaseModel):
-    """One ML-ready order feature row for late-delivery prediction."""
+    """One order identifier plus the 21 ML-ready feature values."""
 
     model_config = ConfigDict(
         extra="forbid",
         json_schema_extra={
             "example": {
+                "order_id": "example-order-001",
                 "purchase_hour": 14,
                 "purchase_day_of_week": 2,
                 "purchase_month": 6,
@@ -37,6 +38,7 @@ class OrderFeatures(BaseModel):
         },
     )
 
+    order_id: str = Field(..., min_length=1, max_length=128)
     purchase_hour: int = Field(..., ge=0, le=23)
     purchase_day_of_week: int = Field(..., ge=0, le=6)
     purchase_month: int = Field(..., ge=1, le=12)
@@ -66,10 +68,20 @@ class BatchPredictionRequest(BaseModel):
 
 
 class PredictionResponse(BaseModel):
+    order_id: str
     prediction: int
     prediction_label: str
-    probability: Optional[float]
+    late_delivery_probability: float
+    probability: float = Field(
+        ...,
+        description="Backward-compatible alias of late_delivery_probability.",
+    )
+    risk_level: Literal["low", "medium", "high"]
     threshold: float
+    model_name: str
+    model_version: Optional[str] = None
+    explanation: str
+    recommended_action: str
 
 
 class BatchPredictionResponse(BaseModel):
@@ -88,19 +100,24 @@ class ModelInfoResponse(BaseModel):
     tracking_uri: str
     experiment_name: str
     model_name: str
-    model_version: str
+    model_version: Optional[str] = None
+    model_alias: Optional[str] = None
     model_uri: Optional[str] = None
+    preprocessor_model_name: Optional[str] = None
+    preprocessor_model_version: Optional[str] = None
+    preprocessor_model_alias: Optional[str] = None
+    preprocessor_uri: Optional[str] = None
     run_id: Optional[str] = None
     run_name: Optional[str] = None
     dataset_version: str
     target: str
     threshold: float
-    metrics: dict = {}
-    params: dict = {}
-    tags: dict = {}
+    metrics: dict = Field(default_factory=dict)
+    params: dict = Field(default_factory=dict)
+    tags: dict = Field(default_factory=dict)
     error: Optional[str] = None
 
 
 class MetricsResponse(BaseModel):
-    training_metrics: Dict[str, float] = {}
-    runtime: Dict[str, Any] = {}
+    training_metrics: Dict[str, float] = Field(default_factory=dict)
+    runtime: Dict[str, Any] = Field(default_factory=dict)

@@ -4,7 +4,8 @@ WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PIP_NO_CACHE_DIR=1 \
+    MODEL_CONFIG_PATH=configs/modeling.yaml
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -17,6 +18,8 @@ RUN pip install --upgrade pip \
     && pip install -r requirements-api.txt
 
 COPY app/ ./app/
+COPY configs/ ./configs/
+COPY olist_mlops_config/ ./olist_mlops_config/
 COPY payloads/ ./payloads/
 
 EXPOSE 8000

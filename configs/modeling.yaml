@@ -1,0 +1,82 @@
+project:
+  name: olist-late-delivery
+  task_type: binary-classification
+
+data:
+  feature_table: features.order_late_features_v0
+  dataset_version: v0
+  entity_column: order_id
+  target_column: is_late
+  split_time_column: order_purchase_timestamp
+
+features:
+  categorical:
+    - customer_state
+    - main_seller_state
+    - main_product_category
+  numeric:
+    - purchase_hour
+    - purchase_day_of_week
+    - purchase_month
+    - is_weekend
+    - approval_delay_hours
+    - estimated_delivery_days
+    - same_state
+    - item_count
+    - unique_product_count
+    - seller_count
+    - has_multiple_sellers
+    - total_price
+    - total_freight
+    - freight_ratio
+    - payment_count
+    - max_payment_installments
+    - total_weight_g
+    - total_volume_cm3
+
+split:
+  strategy: random_stratified
+  test_size: 0.20
+  random_state: 42
+
+training:
+  resampling_strategy: oversample_only
+
+model:
+  family: xgboost
+  parameters:
+    n_estimators: 494
+    max_depth: 0
+    max_leaves: 221
+    grow_policy: lossguide
+    tree_method: hist
+    min_child_weight: 1.0132050712759795
+    learning_rate: 0.003666820715101856
+    subsample: 0.925183031021151
+    colsample_bylevel: 0.5717626275050581
+    colsample_bytree: 0.6736210394282293
+    reg_alpha: 0.008311985333326935
+    reg_lambda: 0.040993285819858574
+    random_state: 42
+    n_jobs: -1
+    eval_metric: logloss
+
+baseline_model:
+  family: random_forest
+  run_name: train_random_forest_oversample_v0
+  resampling_strategy: oversample_only
+  parameters:
+    n_estimators: 400
+    max_depth: null
+    min_samples_leaf: 5
+    random_state: 42
+    n_jobs: -1
+
+mlflow:
+  registry_alias: champion
+  run_metadata_path: artifacts/mlflow/latest_training_run.json
+  report_dir: artifacts/mlflow/reports
+
+serving:
+  positive_label: late
+  negative_label: on_time

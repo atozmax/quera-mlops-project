@@ -88,7 +88,13 @@ def predict(payload: OrderFeatures) -> PredictionResponse:
 
     started = time.perf_counter()
     try:
-        result = predict_records(model, [payload])[0]
+        result = predict_records(
+            model,
+            [payload],
+            threshold=model_service.state.prediction_threshold,
+            model_name=model_service.state.model_name or config.MLFLOW_MODEL_NAME,
+            model_version=model_service.state.model_version,
+        )[0]
     except HTTPException:
         runtime_metrics.record_error()
         raise
@@ -112,7 +118,13 @@ def predict_batch(payload: BatchPredictionRequest) -> BatchPredictionResponse:
 
     started = time.perf_counter()
     try:
-        predictions = predict_records(model, payload.records)
+        predictions = predict_records(
+            model,
+            payload.records,
+            threshold=model_service.state.prediction_threshold,
+            model_name=model_service.state.model_name or config.MLFLOW_MODEL_NAME,
+            model_version=model_service.state.model_version,
+        )
     except HTTPException:
         runtime_metrics.record_error()
         raise

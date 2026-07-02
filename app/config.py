@@ -6,61 +6,42 @@ from typing import List
 
 from dotenv import load_dotenv
 
-load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+from olist_mlops_config import load_project_config
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(PROJECT_ROOT / ".env", override=False)
+
+PROJECT_CONFIG = load_project_config(project_root=PROJECT_ROOT)
 
 APP_TITLE = "Olist Late Delivery Prediction API"
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.5.0"
 
 MLFLOW_TRACKING_URI = os.getenv("MLFLOW_URL", "http://185.50.38.163:33014")
 MLFLOW_TRACKING_USERNAME = os.getenv("MLFLOW_USER", "")
 MLFLOW_TRACKING_PASSWORD = os.getenv("MLFLOW_PASSWORD", "")
-MLFLOW_EXPERIMENT_NAME = os.getenv(
-    "EXPERIMENT_NAME", "qbc12_group08_olist_late_delivery_mlops"
-)
+MLFLOW_EXPERIMENT_NAME = os.getenv("EXPERIMENT_NAME", "test_experiment").strip()
 
-# Registered model from notebooks/02_00_training_baseline_model_classic_models.ipynb
-MLFLOW_MODEL_NAME = os.getenv("MLFLOW_MODEL_NAME", "xgboost_oversample_only_v0")
+MLFLOW_MODEL_NAME = os.getenv(
+    "MLFLOW_MODEL_NAME", "xgboost_oversample_only_v0"
+).strip()
+MLFLOW_MODEL_ALIAS = os.getenv("MLFLOW_MODEL_ALIAS", "").strip()
 MLFLOW_MODEL_VERSION = os.getenv("MLFLOW_MODEL_VERSION", "latest").strip()
-MLFLOW_PREPROCESSOR_MODEL_NAME = os.getenv(
-    "MLFLOW_PREPROCESSOR_MODEL_NAME", "column_transformer_v0"
-)
 MLFLOW_RUN_ID = os.getenv("MLFLOW_RUN_ID", "").strip()
 
-PREDICTION_THRESHOLD = float(os.getenv("PREDICTION_THRESHOLD", "0.5"))
+MLFLOW_PREPROCESSOR_MODEL_NAME = os.getenv(
+    "MLFLOW_PREPROCESSOR_MODEL_NAME", "column_transformer_v0"
+).strip()
+PREDICTION_THRESHOLD_FALLBACK = float(os.getenv("PREDICTION_THRESHOLD", "0.5"))
 
-DATASET_VERSION = "v0"
-TARGET_NAME = "is_late"
-POSITIVE_LABEL = "late"
-NEGATIVE_LABEL = "on_time"
+DATASET_VERSION = PROJECT_CONFIG.dataset_version
+TARGET_NAME = PROJECT_CONFIG.target_column
+POSITIVE_LABEL = PROJECT_CONFIG.positive_label
+NEGATIVE_LABEL = PROJECT_CONFIG.negative_label
 
-EXPECTED_FEATURE_COLUMNS: List[str] = [
-    "purchase_hour",
-    "purchase_day_of_week",
-    "purchase_month",
-    "is_weekend",
-    "approval_delay_hours",
-    "estimated_delivery_days",
-    "customer_state",
-    "main_seller_state",
-    "same_state",
-    "item_count",
-    "unique_product_count",
-    "seller_count",
-    "has_multiple_sellers",
-    "total_price",
-    "total_freight",
-    "freight_ratio",
-    "payment_count",
-    "max_payment_installments",
-    "main_product_category",
-    "total_weight_g",
-    "total_volume_cm3",
-]
-
+EXPECTED_FEATURE_COLUMNS: List[str] = list(PROJECT_CONFIG.feature_columns)
 FORBIDDEN_FIELDS: List[str] = [
-    "order_id",
-    "is_late",
-    "order_purchase_timestamp",
+    PROJECT_CONFIG.target_column,
+    PROJECT_CONFIG.split_time_column,
     "dataset_version",
     "created_at",
 ]
