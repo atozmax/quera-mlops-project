@@ -1,0 +1,14 @@
+# Python 3.12 runtime dependencies for FastAPI and MLflow model serving.
+python-dotenv==1.0.1
+PyYAML==6.0.2
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+pydantic==2.10.3
+pandas==2.3.3
+numpy==1.26.4
+scikit-learn==1.6.1
+mlflow==2.20.3
+xgboost==2.1.4
+imbalanced-learn==0.14.1
+joblib==1.5.3
+requests==2.32.3

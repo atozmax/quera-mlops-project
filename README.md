@@ -1,245 +1,293 @@
 # Olist Late Delivery Prediction — MLOps Project
 
-This repository provides a complete MLOps pipeline for predicting the risk that an Olist order will be delivered late.
+This repository implements an MLOps workflow for predicting whether an Olist order will be delivered after its estimated delivery date.
 
-The project is developed as a team project and will include ETL, model training, MLflow tracking, API serving, Airflow orchestration, and monitoring.
+## Runtime compatibility
 
----
+Use Python 3.12. The dependency set uses:
 
-## Project Goal
+- `xgboost==2.1.4`
+- `flaml[automl]==2.6.0`
+- `mlflow==2.20.3`
+- `scikit-learn==1.6.1`
 
-The goal is to predict late delivery for Olist orders.
+XGBoost 2.1.4 is kept below version 3 for FLAML compatibility, and scikit-learn 1.6.1 matches the model artifacts used by the MLflow and FastAPI workflow.
 
-The target variable is:
-
-```text
-is_late = 1 if actual delivery date is later than estimated delivery date
-is_late = 0 otherwise
-```
-
-The final feature table created in the ETL phase is stored in PostgreSQL as:
-
-```sql
-features.order_late_features_v0
-```
-
-<!-- ---
-
-## Project Structure
+## Project structure
 
 ```text
-olist-late-delivery-mlops/
-│
+.
+├── app/                              # FastAPI inference service
+├── configs/modeling.yaml             # Feature contract and model parameters
 ├── notebooks/
-│   └── 01_etl_feature_building.ipynb
-│
-├── sql/
-│   ├── 00_safe_casting_functions_v0.sql
-│   ├── 01_build_staging_tables_v0.sql
-│   ├── 02_build_order_target_v0.sql
-│   ├── 03_order_time_features_v0.sql
-│   ├── 04_customer_features_v0.sql
-│   ├── 05_item_features_v0.sql
-│   ├── 06_payment_features_v0.sql
-│   ├── 07_product_features_v0.sql
-│   ├── 08_seller_location_features_v0.sql
-│   └── 09_build_final_features_v0.sql
-│
+│   ├── 01_etl_pipeline.ipynb
+│   ├── 02_00_training_baseline_model_classic_models.ipynb
+│   ├── 02_01_training_baseline_model_dnn.ipynb
+│   └── 03_mlflow_training_and_registry.ipynb
+├── olist_mlops_config/               # Shared YAML configuration loader
+├── payloads/                         # API request examples
 ├── scripts/
-│   └── upload_raw_to_postgres.py
-│
-├── reports/
-│   ├── raw_quality_audit_v0.json
-│   └── final_data_contract_v0.json
-│
-├── data/
-│   ├── raw/
-│   │   └── .gitkeep
-│   └── features/
-│       └── .gitkeep
-│
-├── .env.example
-├── .gitignore
+│   ├── mlflow_pipeline/              # Reusable data, training, and tracking code
+│   ├── train_model.py                # XGBoost deployment candidate
+│   ├── train_random_forest.py        # Second model from notebook 02
+│   ├── train_candidate_models.py     # Train both models on the same split
+│   ├── register_model.py             # Register XGBoost and preprocessor
+│   └── run_mlflow_pipeline.py
+├── sql/                              # PostgreSQL staging and feature SQL
+├── tests/
+├── Dockerfile
+├── docker-compose.yml
 ├── requirements.txt
-└── README.md
-``` -->
-
----
-
-## Environment Setup
-
-Create a local .env file by copying .env.example and filling in the required values.
-
-Do not commit `.env`, passwords, raw CSV files, or exported datasets.
-
-Install requirements:
-
-```bash
-pip install -r requirements.txt
+└── requirements-api.txt
 ```
 
----
+## Configuration
 
-## Phase 1 — ETL
+### `.env`
 
-Status: completed for version `v0`.
+Create the local file:
 
-This phase builds the final feature table from the raw Olist CSV data.
+```powershell
+Copy-Item .env.example .env
+```
 
-Main steps:
+The following values are environment-specific and stay outside Git:
 
-1. Upload raw CSV files to PostgreSQL under the `raw` schema.
-2. Create typed staging tables under the `staging` schema.
-3. Create the target table under the `features` schema.
-4. Build intermediate feature groups.
-5. Create the final feature dataset:
+```env
+QBC12_DB_HOST=localhost
+QBC12_DB_PORT=32112
+QBC12_DB_NAME=qbc12_mlops_group08
+QBC12_DB_USER=qbc12_group08
+QBC12_DB_PASSWORD=your_password_here
+
+MLFLOW_URL=http://185.50.38.163:33014
+MLFLOW_USER=your_mlflow_username
+MLFLOW_PASSWORD=your_mlflow_password
+EXPERIMENT_NAME=test_experiment
+
+MLFLOW_MODEL_NAME=xgboost_oversample_only_v0
+MLFLOW_MODEL_VERSION=latest
+MLFLOW_PREPROCESSOR_MODEL_NAME=column_transformer_v0
+MLFLOW_BASELINE_MODEL_NAME=random_forest_oversample_v0
+PREDICTION_THRESHOLD=0.5
+```
+
+Do not commit `.env`.
+
+### `configs/modeling.yaml`
+
+The committed YAML file contains reproducible behavior:
+
+- final feature table and dataset version
+- entity, target, and split-time columns
+- numeric and categorical feature lists
+- split strategy and seed
+- XGBoost parameters
+- Random Forest baseline parameters from notebook 02
+- MLflow artifact paths
+- serving labels
+
+## Installation
+
+```powershell
+conda env create -f environment.yml
+conda activate mlops312
+```
+
+Or install into an existing Python 3.12 environment:
+
+```powershell
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
+
+Verify the environment:
+
+```powershell
+python -c "import sklearn, xgboost, flaml, mlflow, fastapi, yaml; print('Environment OK')"
+```
+
+## Data source
+
+The final feature table is:
 
 ```sql
 features.order_late_features_v0
 ```
 
-The final dataset has one row per delivered order.
+The target is `is_late`, where `1` means the actual delivery date is later than the estimated delivery date.
 
-It includes:
+## Model candidates
 
-- target column: `is_late`
-- selected order time features
-- customer and seller location features
-- item and shipment features
-- reduced payment features
-- product size/category features
+The project now logs two genuinely different model families to the same MLflow experiment.
 
-The column `order_purchase_timestamp` is included only for train/validation/test splitting and must not be used as a model feature. For more details, refer to:
+### Random Forest baseline
+
+The second model is reproduced from notebook 02, Experiment 7:
+
+- `RandomForestClassifier`
+- `RandomOverSampler`
+- `n_estimators=400`
+- `min_samples_leaf=5`
+- identical feature contract and train/test split to XGBoost
+
+Run only the baseline:
+
+```powershell
+python scripts/train_random_forest.py
+```
+
+The complete fitted inference pipeline is logged under `model`, including preprocessing and the Random Forest classifier.
+
+### XGBoost deployment candidate
+
+```powershell
+python scripts/train_model.py
+```
+
+The XGBoost classifier and fitted preprocessor are logged as separate artifacts so the exact pair can be registered and loaded by FastAPI.
+
+### Train and compare both candidates
+
+```powershell
+python scripts/train_candidate_models.py
+```
+
+This command loads and splits the dataset once, trains both models on the same partitions, creates two MLflow runs, and writes:
 
 ```text
-reports/final_data_contract_v0.json
+artifacts/mlflow/model_comparison.json
+artifacts/mlflow/model_comparison.csv
 ```
 
-To check the final table:
+Both runs log:
 
-```sql
-SELECT COUNT(*)
-FROM features.order_late_features_v0;
+- ROC-AUC
+- PR-AUC
+- precision
+- recall
+- F1
+- confusion matrix
+- ROC and precision-recall curves
+- threshold analysis
+- feature importance
+- test predictions
+- false-positive and false-negative error analysis
+- model artifact
+- dataset inputs and configuration
+
+## Register the final XGBoost model
+
+After training XGBoost:
+
+```powershell
+python scripts/register_model.py
 ```
 
-Expected row count is around:
+Only the final XGBoost candidate is promoted to the Model Registry. The script registers both the classifier and its exact matching preprocessor, links their versions with model-version tags, assigns the configured alias, and performs a reload smoke test.
 
-```text
-96,470 rows
+## FastAPI
+
+Run the API:
+
+```powershell
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
----
+Endpoints:
 
-## Phase 2 — Dataset Split and Model Training
+- `GET /health`
+- `GET /model-info`
+- `POST /predict`
+- `POST /predict-batch`
+- `GET /metrics`
 
-Status: planned.
+### Prediction request
 
-This phase will:
+Every request must contain an `order_id` plus the 21 model features. `order_id` is returned for traceability but is excluded from the model input.
 
-- create train/validation/test splits
-- use `order_purchase_timestamp` for time-based splitting
-- train at least two baseline models
-- evaluate the models using suitable metrics for imbalanced classification
-- save the selected model
-
-Suggested metrics:
-
-```text
-PR-AUC
-ROC-AUC
-Recall
-Precision
-F1-score
-Confusion matrix
+```json
+{
+  "order_id": "order-001",
+  "purchase_hour": 14,
+  "purchase_day_of_week": 2,
+  "purchase_month": 6,
+  "is_weekend": 0,
+  "approval_delay_hours": 2.5,
+  "estimated_delivery_days": 12.0,
+  "customer_state": "SP",
+  "main_seller_state": "SP",
+  "same_state": 1,
+  "item_count": 1,
+  "unique_product_count": 1,
+  "seller_count": 1,
+  "has_multiple_sellers": 0,
+  "total_price": 120.5,
+  "total_freight": 18.2,
+  "freight_ratio": 0.15,
+  "payment_count": 1,
+  "max_payment_installments": 1,
+  "main_product_category": "health_beauty",
+  "total_weight_g": 450.0,
+  "total_volume_cm3": 1200.0
+}
 ```
 
-Accuracy alone should not be used because late orders are a minority class.
+### Prediction response
 
----
-
-## Phase 3 — MLflow Experiment Tracking
-
-Status: planned.
-
-This phase will:
-
-- log model parameters
-- log metrics
-- log artifacts
-- register the best model
-- track experiments in MLflow
-
----
-
-## Phase 4 — API Serving
-
-Status: planned.
-
-This phase will create a FastAPI service with endpoints such as:
-
-```text
-/health
-/model-info
-/predict
-/metrics
+```json
+{
+  "order_id": "order-001",
+  "prediction": 1,
+  "prediction_label": "late",
+  "late_delivery_probability": 0.71,
+  "probability": 0.71,
+  "risk_level": "high",
+  "threshold": 0.5,
+  "model_name": "xgboost_oversample_only_v0",
+  "model_version": "3",
+  "explanation": "The estimated late-delivery probability is 0.710, which is at or above the decision threshold of 0.500; the order is classified as high risk.",
+  "recommended_action": "Prioritize this order for immediate seller follow-up and shipment intervention."
+}
 ```
 
-The API will load the selected model and return late delivery predictions.
+Risk levels are derived consistently from the active decision threshold:
 
----
+- `low`: probability below half the threshold
+- `medium`: probability between half the threshold and the threshold
+- `high`: probability at or above the threshold
 
-## Phase 5 — Airflow Pipeline
+## Tests
 
-Status: planned.
-
-This phase will create an Airflow DAG with tasks such as:
-
-```text
-load_raw_data
-build_features
-train_model
-register_model
-api_smoke_test
+```powershell
+pytest -q
 ```
 
-The goal is to make the pipeline reproducible and schedulable.
+The tests cover:
 
----
+- configuration-driven feature contracts
+- XGBoost training
+- Random Forest baseline training
+- error-analysis artifacts
+- complete operational prediction responses
+- MLflow registration and exact classifier/preprocessor reload
+- FastAPI model loading
 
-## Phase 6 — Monitoring
+## Docker
 
-Status: planned.
+The API image installs the exact model-serving dependency versions, reads runtime values from `.env`, copies `configs/modeling.yaml`, and downloads the registered model artifacts from MLflow during startup.
 
-This phase will include:
-
-- Prometheus metrics
-- Grafana dashboard
-- API request monitoring
-- prediction monitoring
-
----
-
-## Notes for Team Members
-
-Please do not push directly to `main`.
-
-Recommended workflow:
-
-```bash
-git checkout -b your-task-name
-git add .
-git commit -m "Your clear commit message"
-git push -u origin your-task-name
+```powershell
+docker compose up --build
 ```
 
-Then open a pull request into `main`.
+## Team scope
 
-Do not commit:
+This branch covers:
 
-```text
-.env
-raw CSV files
-exported CSV or Parquet datasets
-passwords
-large model artifacts
-```
+- second model training and MLflow experiment logging
+- final XGBoost registration and serving
+- complete prediction response contract
+- Docker-ready FastAPI service
+
+Airflow orchestration, Prometheus-native metrics, and Grafana dashboards are handled separately by other project tasks.
