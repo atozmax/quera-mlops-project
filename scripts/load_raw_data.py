@@ -11,7 +11,8 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-DATA_DIR = Path(os.getenv("DATA_DIR"))
+PROJECT_ROOT = Path.cwd().parent
+DATA_DIR = PROJECT_ROOT / "data" / "raw"
 RAW_SCHEMA = "raw"
 
 # Skip prebuilt engineered files for the first clean raw layer
